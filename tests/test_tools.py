@@ -57,6 +57,15 @@ class ToolTests(unittest.TestCase):
             ["DEMO-NS-CON-001", "DEMO-NS-RFP-001"],
         )
 
+    def test_comparison_tool_limits_topic_scoped_results(self):
+        result = mcp.call_tool("retrieve_vendor_comparison", {
+            "vendor_id": "northstar-demo",
+            "topic": "service_credit",
+        })
+        self.assertEqual(len(result["comparisons"]), 1)
+        self.assertEqual(result["comparisons"][0]["topic"], "service_credit")
+        self.assertEqual(result["comparisons"][0]["status"], "discrepancy")
+
     def test_lists_all_business_summaries(self):
         mcp.STATE["HWC-1002"] = {
             **mcp.STATE["HWC-1001"],

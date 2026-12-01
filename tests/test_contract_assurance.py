@@ -214,7 +214,18 @@ class MCPTransportTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(evidence[0]["document_set"], document_set)
                 self.assertTrue(evidence[0]["fictional"])
         local_tools = {item.name for item in await modules[0].mcp.list_tools()}
-        self.assertTrue({"retrieve_contract_clauses", "retrieve_rfp_commitments"} <= local_tools)
+        self.assertTrue({
+            "retrieve_contract_clauses",
+            "retrieve_rfp_commitments",
+            "retrieve_vendor_comparison",
+        } <= local_tools)
+        function_comparison = await modules[1].retrieve_vendor_comparison(
+            json.dumps({"arguments": {"topic": "service_credit"}})
+        )
+        self.assertEqual(
+            modules[0].retrieve_vendor_comparison(topic="service_credit")["comparisons"],
+            ast.literal_eval(function_comparison)["comparisons"],
+        )
 
 
 class PrivacyTests(unittest.TestCase):

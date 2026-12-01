@@ -1,12 +1,56 @@
 import unittest
+from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import yaml
+
 from frontend.assurance_client import AssuranceGateway
 from frontend.harness_client import HarnessAssuranceClient, activity_receipts, generated_artifacts
+from scripts import provision_copilot_harness
 
 
 class HarnessClientTests(unittest.TestCase):
+    def test_root_and_sweden_manifests_keep_the_same_capabilities(self):
+        root = Path(__file__).resolve().parents[1]
+        root_manifest = yaml.safe_load((root / "azure.yaml").read_text(encoding="utf-8"))
+        sweden_manifest = yaml.safe_load(
+            (root / "deployment" / "copilot-harness-swedencentral" / "azure.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        root_service = root_manifest["services"]["rsg-contract-assurance-harness"]
+        sweden_service = sweden_manifest["services"]["rsg-contract-assurance-harness"]
+
+        self.assertEqual(root_service["kind"], "prompt")
+        self.assertEqual(root_service["harness"], sweden_service["harness"])
+        self.assertEqual(root_service["project"], ".")
+        self.assertEqual(
+            Counter(tool["type"] for tool in root_service["tools"]),
+            Counter(tool["type"] for tool in sweden_service["tools"]),
+        )
+        self.assertEqual(
+            sum(tool["type"] == "a2a_preview" for tool in root_service["tools"]),
+            2,
+        )
+        self.assertEqual(
+            {skill["name"] for skill in root_service["skills"]},
+            {skill["name"] for skill in sweden_service["skills"]},
+        )
+        self.assertIn("foundry-project", root_service["uses"])
+
+    def test_scripted_provisioning_references_all_demo_skills(self):
+        self.assertEqual(
+            {path.parent.name for path in provision_copilot_harness.SKILL_PATHS},
+            {
+                "contract-evidence-analysis",
+                "rfp-evidence-analysis",
+                "vendor-chart-workflow",
+                "parallel-agent-review",
+            },
+        )
+
     def test_activity_receipts_are_metadata_only(self):
         response = SimpleNamespace(output=[
             SimpleNamespace(type="a2a_preview_call", id="a2a-1",

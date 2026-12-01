@@ -6,11 +6,16 @@ import os
 from pathlib import Path
 import sys
 
+from dotenv import load_dotenv
+
 
 ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env", override=False)
 SKILL_PATHS = (
     ROOT / "skills" / "contract-evidence-analysis" / "SKILL.md",
     ROOT / "skills" / "rfp-evidence-analysis" / "SKILL.md",
+    ROOT / "skills" / "vendor-chart-workflow" / "SKILL.md",
+    ROOT / "skills" / "parallel-agent-review" / "SKILL.md",
 )
 
 
@@ -43,6 +48,8 @@ def provision() -> dict:
         from azure.ai.projects import AIProjectClient
         from azure.ai.projects.models import (
             MCPTool,
+            A2APreviewTool,
+            CodeInterpreterTool,
             MicrosoftCopilotHarness,
             MicrosoftCopilotToolsetConfig,
             MicrosoftCopilotToolsetDefaultConfig,
@@ -63,6 +70,12 @@ def provision() -> dict:
     mcp_url = required_environment("MCP_SERVER_URL")
     connection_id = required_environment("HARNESS_MCP_PROJECT_CONNECTION_ID")
     agent_name = os.getenv("HARNESS_AGENT_NAME", "rsg-contract-assurance-harness").strip()
+    lookup_connection_id = os.getenv(
+        "HARNESS_LOOKUP_CONNECTION_ID", "northstar-lookup-a2a"
+    ).strip()
+    risk_connection_id = os.getenv(
+        "HARNESS_RISK_CONNECTION_ID", "northstar-risk-a2a"
+    ).strip()
 
     skill_versions = []
     with DefaultAzureCredential() as credential, AIProjectClient(
@@ -84,9 +97,16 @@ def provision() -> dict:
             server_label="rsg-governed-evidence",
             server_url=mcp_url,
             project_connection_id=connection_id,
-            allowed_tools=["retrieve_contract_clauses", "retrieve_rfp_commitments"],
+            allowed_tools=[
+                "retrieve_contract_clauses",
+                "retrieve_rfp_commitments",
+                "retrieve_vendor_comparison",
+            ],
             require_approval="never",
         )
+        code_interpreter = CodeInterpreterTool()
+        lookup_agent = A2APreviewTool(project_connection_id=lookup_connection_id)
+        risk_agent = A2APreviewTool(project_connection_id=risk_connection_id)
         harness_tools = MicrosoftCopilotToolsetPreview(
             default_config=MicrosoftCopilotToolsetDefaultConfig(enabled=False),
             configs=[MicrosoftCopilotToolsetConfig(name="subagents", enabled=True)],
@@ -96,7 +116,7 @@ def provision() -> dict:
             model=model,
             instructions=instructions,
             harness=MicrosoftCopilotHarness(),
-            tools=[mcp_tool, harness_tools],
+            tools=[mcp_tool, code_interpreter, lookup_agent, risk_agent, harness_tools],
             skills=skill_versions,
         )
         created_agent = project.agents.create_version(
@@ -110,7 +130,13 @@ def provision() -> dict:
         "agent_version": created_agent.version,
         "harness": "microsoft_copilot_preview",
         "skills": [{"name": ref.name, "version": ref.version} for ref in skill_versions],
-        "mcp_tools": ["retrieve_contract_clauses", "retrieve_rfp_commitments"],
+        "mcp_tools": [
+            "retrieve_contract_clauses",
+            "retrieve_rfp_commitments",
+            "retrieve_vendor_comparison",
+        ],
+        "a2a_connections": [lookup_connection_id, risk_connection_id],
+        "code_interpreter": True,
         "harness_tools": ["subagents"],
     }
 

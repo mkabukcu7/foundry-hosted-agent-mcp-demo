@@ -6,17 +6,20 @@ import os
 from pathlib import Path
 import sys
 
+from dotenv import load_dotenv
+
 
 ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env", override=False)
 sys.path.insert(0, str(ROOT))
 
 from frontend.harness_client import HarnessAssuranceClient
 
 
 PROMPTS = (
-    "Compare this vendor's contract with its RFP commitments.",
-    "Generate synthetic findings, then have the RFP Analyst read and validate the document.",
-    "What did they promise instead for service credits?",
+    "Compare this vendor's contract with its RFP commitments using the matching evidence Skills.",
+    "Use the parallel-agent-review skill for northstar-demo service-credit evidence and operational risk. Invoke both external agents and do not substitute direct MCP.",
+    "Call retrieve_vendor_comparison directly for northstar-demo. Do not select a chart Skill.",
 )
 
 

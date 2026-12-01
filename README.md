@@ -203,6 +203,12 @@ AZURE_AI_MODEL_DEPLOYMENT_NAME=<model-deployment-name>
 HARNESS_AGENT_NAME=rsg-contract-assurance-harness
 MCP_SERVER_URL=<remotely-reachable-mcp-endpoint>
 HARNESS_MCP_PROJECT_CONNECTION_ID=<project-connection-id>
+HARNESS_LOOKUP_CONNECTION_ID=northstar-lookup-a2a
+HARNESS_RISK_CONNECTION_ID=northstar-risk-a2a
+HARNESS_CONTRACT_SKILL_VERSION=<immutable-version>
+HARNESS_RFP_SKILL_VERSION=<immutable-version>
+HARNESS_CHART_SKILL_VERSION=<immutable-version>
+HARNESS_PARALLEL_SKILL_VERSION=<immutable-version>
 ```
 
 Validate the local skill files and configuration without provisioning:

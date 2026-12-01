@@ -48,9 +48,12 @@ def call_tool(name, arguments):
             topic = required_text(topic, "topic")
         contract = retrieve_terms("contract", vendor_id, topic)
         rfp = retrieve_terms("rfp", vendor_id, topic)
+        comparisons = compare_evidence(contract, rfp)
+        if topic is not None:
+            comparisons = [item for item in comparisons if item["topic"] == topic]
         return {
             "vendor_id": vendor_id,
-            "comparisons": compare_evidence(contract, rfp),
+            "comparisons": comparisons,
             "contract_count": len(contract),
             "rfp_count": len(rfp),
             "fictional": True,

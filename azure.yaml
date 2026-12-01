@@ -109,4 +109,40 @@ services:
         kind: prompt
         model: gpt-5-mini
         name: rsg-contract-assurance-harness
-        project: rsg-contract-assurance-harness
+        project: .
+        tools:
+            - type: mcp
+              server_label: rsg-governed-evidence
+              server_url: ${MCP_SERVER_URL}
+              project_connection_id: ${HARNESS_MCP_PROJECT_CONNECTION_ID}
+              allowed_tools:
+                  - retrieve_contract_clauses
+                  - retrieve_rfp_commitments
+                  - retrieve_vendor_comparison
+              require_approval: never
+            - type: code_interpreter
+            - type: a2a_preview
+              name: northstar_data_lookup
+              description: Retrieve cited Northstar contract and RFP records from the separately deployed lookup agent.
+              project_connection_id: ${HARNESS_LOOKUP_CONNECTION_ID}
+            - type: a2a_preview
+              name: northstar_risk_summary
+              description: Analyze governed contract/RFP discrepancies with the separately deployed risk agent.
+              project_connection_id: ${HARNESS_RISK_CONNECTION_ID}
+            - type: microsoft_copilot_toolset_preview
+              defaultConfig:
+                  enabled: false
+              configs:
+                  - name: subagents
+                    enabled: true
+        skills:
+            - name: contract-evidence-analysis
+              version: ${HARNESS_CONTRACT_SKILL_VERSION}
+            - name: rfp-evidence-analysis
+              version: ${HARNESS_RFP_SKILL_VERSION}
+            - name: vendor-chart-workflow
+              version: ${HARNESS_CHART_SKILL_VERSION}
+            - name: parallel-agent-review
+              version: ${HARNESS_PARALLEL_SKILL_VERSION}
+        uses:
+            - foundry-project

@@ -67,5 +67,10 @@ def retrieve_rfp_commitments(vendor_id: str = "northstar-demo", topic: str | Non
     return call_tool("retrieve_rfp_commitments", {"vendor_id": vendor_id, "topic": topic})
 
 
+@mcp.tool()
+def retrieve_vendor_comparison(vendor_id: str = "northstar-demo", topic: str | None = None) -> dict:
+    return call_tool("retrieve_vendor_comparison", {"vendor_id": vendor_id, "topic": topic})
+
+
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")
