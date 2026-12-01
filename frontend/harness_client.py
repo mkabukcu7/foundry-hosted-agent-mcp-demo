@@ -4,7 +4,6 @@ import base64
 import binascii
 import os
 import re
-import secrets
 from typing import Any
 
 
@@ -15,33 +14,6 @@ NON_ACTIVITY_TYPES = {
     "message",
     "reasoning",
 }
-
-CAPABILITY_PATTERNS = (
-    r"\b(what|which|list|show|tell me about)\b.*\b(skills?|agents?|subagents?|tools?|capabilities)\b",
-    r"\ba2a capabilities\b",
-)
-
-CAPABILITY_RESPONSE = """This configured demo exposes only these capabilities:
-
-Skills
-- contract-evidence-analysis — cited contract lookup
-- rfp-evidence-analysis — cited RFP lookup
-- parallel-agent-review — coordinates two external agents
-- vendor-chart-workflow — evidence-to-script/chart procedure (artifact delivery is currently tabled)
-
-External agents
-- northstar_data_lookup — gpt-4.1-mini; cited contract/RFP records over A2A
-- northstar_risk_summary — gpt-4.1; operational risk analysis over A2A
-
-Direct tools
-- governed MCP retrieval and comparison
-- Code Interpreter
-- managed generic subagents
-
-Generic Harness subagents are anonymous, platform-managed helpers. They have their own managed sessions, but are not separately deployed or named demo agents.
-
-Selection uses the user's intent plus Skill and tool descriptions. The demo does not expose the platform-wide Copilot catalog or unrelated SDK agent types."""
-
 
 def _dict_value(item: Any) -> dict:
     if isinstance(item, dict):
@@ -129,19 +101,6 @@ class HarnessAssuranceClient:
             raise RuntimeError(
                 "Harness mode requires FOUNDRY_PROJECT_ENDPOINT and HARNESS_AGENT_NAME; no fallback is used."
             )
-        if any(re.search(pattern, prompt, flags=re.IGNORECASE) for pattern in CAPABILITY_PATTERNS):
-            return {
-                "output_text": CAPABILITY_RESPONSE,
-                "mode": "live",
-                "backend": "harness",
-                "conversation_id": conversation_id or f"disclosure-{secrets.token_urlsafe(18)}",
-                "execution_receipts": [{
-                    "status": "capability_catalog",
-                    "source": "agent_manifest",
-                }],
-                "artifacts": [],
-                "response_id": f"catalog-{secrets.token_urlsafe(18)}",
-            }
         project_factory, credential_factory = self._factories()
         with credential_factory() as credential, project_factory(
             endpoint=endpoint, credential=credential, allow_preview=True

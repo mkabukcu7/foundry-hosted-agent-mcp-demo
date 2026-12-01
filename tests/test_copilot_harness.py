@@ -42,23 +42,6 @@ class HarnessClientTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "requires FOUNDRY_PROJECT_ENDPOINT"):
                 client.respond("Compare")
 
-    def test_capability_questions_use_manifest_catalog_without_remote_call(self):
-        client = HarnessAssuranceClient(
-            project_factory=lambda **kwargs: self.fail("Remote client should not be opened"),
-            credential_factory=lambda: self.fail("Credential should not be opened"),
-        )
-        with patch.dict("os.environ", {
-            "FOUNDRY_PROJECT_ENDPOINT": "https://example.services.ai.azure.com/api/projects/demo",
-            "HARNESS_AGENT_NAME": "demo-harness",
-        }, clear=False):
-            result = client.respond("What agents, skills, subagents, and tools are available?")
-        self.assertIn("platform-wide Copilot catalog", result["output_text"])
-        self.assertNotIn("customize-cloud-agent", result["output_text"])
-        self.assertEqual(result["execution_receipts"], [{
-            "status": "capability_catalog",
-            "source": "agent_manifest",
-        }])
-
     def test_generated_artifacts_are_metadata_only(self):
         response = SimpleNamespace(output=[
             SimpleNamespace(
