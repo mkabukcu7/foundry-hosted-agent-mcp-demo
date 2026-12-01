@@ -30,6 +30,8 @@ function renderAssuranceReceipts(receipts) {
           ? "northstar-risk-summary · gpt-4.1"
           : target;
       row.textContent = `${receipt.sequence}. ${receipt.activity} | ${targetLabel}${receipt.activity_status ? ` | ${receipt.activity_status}` : ""}`;
+    } else if (receipt.status === "capability_catalog") {
+      row.textContent = "Capability catalog | sourced from the deployed agent manifest";
     } else {
       row.textContent = receipt.status;
     }
