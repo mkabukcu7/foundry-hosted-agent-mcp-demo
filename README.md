@@ -40,17 +40,21 @@ customer browser flow.
 * **External A2A agents**: `northstar-data-lookup` on `gpt-4.1-mini` retrieves
   cited records; `northstar-risk-summary` on `gpt-4.1` analyzes operational
   implications. Both are independently deployed and called as Harness tools.
+  A model deployment is fixed on each agent definition; the Harness combines
+  agents that use different models rather than changing the model of a running
+  agent.
 * **Browser gateway** (`frontend/harness_client.py`): invokes the managed
   agent through its Foundry project endpoint and emits metadata-only activity.
 * **Managed remote MCP server** (`mcp-server/`): Azure Functions
   `mcpToolTrigger` functions. The Functions MCP extension owns Streamable HTTP,
   tool discovery, protocol lifecycle, and endpoint scaling.
-* **Governed business data** (`shared/data.py`): the MCP business lookup can
-  consume validated rows from the configured OneLake-backed summary view.
-  Synthetic data remains the local fallback when `HWC_DATA_SOURCE=synthetic`.
-* **Governed approvals** (`fabric/approval_notebook.py`): a parameterized
-  Fabric notebook validates explicit decisions and appends them to the
-  `action_approvals` Delta table with approver and UTC audit fields.
+* **Legacy HWC business data** (`shared/data.py`): retained for the original
+  HWC demo. It can read a OneLake-backed summary view, with synthetic data as
+  the local fallback. The Vendor Contract Assurance Harness uses the fictional
+  contract/RFP evidence in `shared/contract_assurance.py`, not this data path.
+* **Legacy HWC approvals** (`fabric/approval_notebook.py`): retained for the
+  original HWC approval workflow. The Harness demo has no approval step and
+  never invokes this notebook or writes an approval record.
 * **Observability**: the browser surfaces model/tool activity metadata only.
   Azure Functions supplies platform logs for the MCP runtime. No prompt,
   evidence content, or tool result is copied into the browser execution receipt.
@@ -274,11 +278,19 @@ and comparison retrieval tools. No credential, prompt, document bytes, or tool r
 added to the activity receipts shown by the UI.
 
 Reset starts a new local conversation reference without making any claim that
-remote Foundry history was deleted. For a production multi-user deployment,
-replace the loopback demo server with an authenticated gateway and establish
-retention and access policies for the managed Foundry conversation.
+remote Foundry history was deleted. The demo does not issue a Foundry
+conversation-deletion request, so previously stored Responses/conversation
+history remains subject to the Foundry project’s retention policy. For a
+production multi-user deployment, replace the loopback demo server with an
+authenticated gateway, define deletion semantics, and establish retention and
+access policies for the managed Foundry conversation.
 
-## OneLake configuration
+## Legacy HWC OneLake configuration
+
+This section belongs to the original HWC exception/approval demonstration. It
+is not used by the Vendor Contract Assurance Harness, its Skills, or its A2A
+agents. The Harness obtains fictional contract/RFP evidence from the governed
+MCP tools instead.
 
 The governed business source uses these configured Fabric objects:
 
