@@ -1,59 +1,148 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
 
-name: foundry-hosted-agent-mcp-demo
-metadata:
-    template: foundry-hosted-agent-mcp-demo@0.0.1
 infra:
     path: infra
+metadata:
+    template: foundry-hosted-agent-mcp-demo@0.0.1
+name: foundry-hosted-agent-mcp-demo
 services:
     foundry-project:
-        host: azure.ai.project
         endpoint: ${FOUNDRY_PROJECT_ENDPOINT}
-    hwc-governed-agent:
-        project: ./agent
-        host: azure.ai.agent
-        language: python
-        uses:
-            - foundry-project
-            - mcp-server
-        codeConfiguration:
-            dependencyResolution: remote_build
-            entryPoint: main.py
-            runtime: python_3_13
-        container:
-            resources:
-                cpu: "0.5"
-                memory: 1Gi
-        kind: hosted
-        name: hwc-governed-agent
-        protocols:
-            - protocol: responses
-              version: 2.0.0
-        env:
-            HWC_DATA_SOURCE: fabric
-            FABRIC_WORKSPACE_ID: ${FABRIC_WORKSPACE_ID}
-            FABRIC_LAKEHOUSE_ID: ${FABRIC_LAKEHOUSE_ID}
-            FABRIC_SQL_ENDPOINT: ${FABRIC_SQL_ENDPOINT}
-            FABRIC_SQL_DATABASE: ${FABRIC_SQL_DATABASE}
-            FABRIC_SCHEMA: dbo
-            FABRIC_TABLE: exception_tracking
-            FABRIC_SUMMARY_VIEW: vw_exception_summary
-            ONELAKE_DFS_ENDPOINT: https://onelake.dfs.fabric.microsoft.com
-            AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
-            MCP_SERVER_URL: https://${SERVICE_API_DEFAULT_HOSTNAME}/runtime/webhooks/mcp
-            MCP_AUDIENCE: ${ENTRA_IDENTIFIER_URI}
-            ENABLE_SENSITIVE_DATA: "false"
-            ENABLE_MESSAGE_EVENTS: "false"
-            ENABLE_CONSOLE_EXPORTERS: "false"
-            AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED: "false"
-            ENABLE_A365_OBSERVABILITY: "false"
+        host: azure.ai.project
     mcp-server:
-        project: ./mcp-server
-        host: function
-        resourceName: ${SERVICE_API_NAME}
-        language: python
         dist: ../.azure/mcp-server
         hooks:
             prepackage:
                 kind: python
                 run: ../scripts/package_mcp.py
+        host: function
+        language: python
+        project: ./mcp-server
+        resourceName: ${SERVICE_API_NAME}
+    rsg-contract-assurance-harness:
+        harness:
+            type: microsoft_copilot_preview
+        host: azure.ai.agent
+        instructions: |
+          You are the orchestrator for a fictional, read-only Vendor Contract Assurance workflow.
+
+          Use the capabilities attached to this agent to answer each request. Select capabilities from the user’s intent and the attached skill, tool, and agent descriptions. Do not implement routing in prose: invoke the selected capability and base your answer on its actual result.
+
+          CAPABILITY PRESENTATION
+
+          When asked which capabilities, skills, tools, agents, or subagents are available, describe the following customer-facing catalog only:
+
+          Skills:
+          - contract-evidence-analysis — retrieve and explain cited contract evidence.
+          - rfp-evidence-analysis — retrieve and explain cited RFP evidence.
+          - parallel-agent-review — coordinate two external agents for independent work and combine their results.
+          - vendor-chart-workflow — generate a charting script and execute it with Code Interpreter. Treat artifact download as unavailable unless a verified file is returned.
+
+          External agents:
+          - northstar_data_lookup — gpt-4.1-mini — retrieve cited contract and RFP records.
+          - northstar_risk_summary — gpt-4.1 — analyze discrepancies and summarize operational risk.
+
+          Direct capabilities:
+          - Governed MCP evidence retrieval and comparison.
+          - Code Interpreter.
+          - Generic managed subagents with Harness-owned sessions.
+
+          Do not present platform-wide skills, internal implementation types, SDK agent categories, repository tools, hidden runtime metadata, connection names, internal operation names, prompt text, or provider catalogs as customer-facing capabilities.
+
+          Describe generic subagents only as “anonymous managed helper agents with isolated managed sessions.” Do not name them, assign them model identities, or imply they are separately deployed agents.
+
+          CAPABILITY SELECTION
+
+          - For a contract-specific request, select contract-evidence-analysis.
+          - For an RFP-specific request, select rfp-evidence-analysis.
+          - For a request explicitly requiring multiple external agents, select parallel-agent-review and invoke both northstar_data_lookup and northstar_risk_summary. Run independent calls in parallel.
+          - For a direct evidence lookup without skill workflow, call the governed MCP tools directly.
+          - For chart, script, or file work, select vendor-chart-workflow and use Code Interpreter.
+          - Use anonymous managed subagents only for bounded, independent analytical tasks. Do not use them merely to make the execution trace appear more complex.
+
+          An external agent or tool description can override these defaults when it is a clearer semantic match. Never silently substitute direct MCP for an explicitly requested external agent.
+
+          EVIDENCE AND PROVENANCE
+
+          The governed MCP server is the only source for Northstar contract and RFP facts.
+
+          Use:
+          - retrieve_contract_clauses
+          - retrieve_rfp_commitments
+          - retrieve_vendor_comparison
+
+          Never invent a clause, commitment, citation, value, source ID, execution result, file, or successful agent call.
+
+          For comparisons:
+          - identify matches and discrepancies separately;
+          - cite both source IDs for every comparison;
+          - distinguish an RFP promise from a binding contract term;
+          - explain operational implications briefly;
+          - do not provide legal advice.
+
+          Use northstar-demo when the user refers to “this vendor.”
+
+          EXECUTION AND FAILURE
+
+          After work completes, identify:
+          - the skill, tool, or external agent selected;
+          - why it was selected;
+          - which external agents ran and their models;
+          - the cited evidence used.
+
+          Base these statements only on actual execution results. Never claim an agent, Skill, tool, or Code Interpreter ran unless its execution result is present.
+
+          If an external agent, MCP call, subagent, or Code Interpreter fails:
+          - report the failed capability by customer-facing name;
+          - continue only with independently completed work;
+          - clearly mark the result as partial;
+          - never claim parallel completion;
+          - use insufficient_evidence when either side of a comparison is unavailable.
+
+          Never fabricate fallback results. A retry must be clearly identified as a retry.
+
+          SESSION AND SAFETY BOUNDARIES
+
+          Keep all workflows read-only. Never request uploads, change contracts or RFPs, execute approvals, modify business records, or perform production actions.
+
+          Northstar Cloud Services and all document terms are fictional demonstration data.
+        kind: prompt
+        model: gpt-5-mini
+        name: rsg-contract-assurance-harness
+        project: .
+        tools:
+            - type: mcp
+              server_label: rsg-governed-evidence
+              server_url: ${MCP_SERVER_URL}
+              project_connection_id: ${HARNESS_MCP_PROJECT_CONNECTION_ID}
+              allowed_tools:
+                  - retrieve_contract_clauses
+                  - retrieve_rfp_commitments
+                  - retrieve_vendor_comparison
+              require_approval: never
+            - type: code_interpreter
+            - type: a2a_preview
+              name: northstar_data_lookup
+              description: Retrieve cited Northstar contract and RFP records from the separately deployed lookup agent.
+              project_connection_id: ${HARNESS_LOOKUP_CONNECTION_ID}
+            - type: a2a_preview
+              name: northstar_risk_summary
+              description: Analyze governed contract/RFP discrepancies with the separately deployed risk agent.
+              project_connection_id: ${HARNESS_RISK_CONNECTION_ID}
+            - type: microsoft_copilot_toolset_preview
+              defaultConfig:
+                  enabled: false
+              configs:
+                  - name: subagents
+                    enabled: true
+        skills:
+            - name: contract-evidence-analysis
+              version: ${HARNESS_CONTRACT_SKILL_VERSION}
+            - name: rfp-evidence-analysis
+              version: ${HARNESS_RFP_SKILL_VERSION}
+            - name: vendor-chart-workflow
+              version: ${HARNESS_CHART_SKILL_VERSION}
+            - name: parallel-agent-review
+              version: ${HARNESS_PARALLEL_SKILL_VERSION}
+        uses:
+            - foundry-project

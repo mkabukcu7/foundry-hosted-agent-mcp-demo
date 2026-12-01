@@ -25,6 +25,14 @@ def retrieve_rfp_commitments(vendor_id: str = "northstar-demo", topic: str | Non
 
 
 @app.mcp_tool()
+@app.mcp_tool_property(arg_name="vendor_id", description="Fictional vendor ID; northstar-demo by default.", is_required=False)
+@app.mcp_tool_property(arg_name="topic", description="Optional exact comparison topic.", is_required=False)
+def retrieve_vendor_comparison(vendor_id: str = "northstar-demo", topic: str | None = None) -> dict:
+    """Run the read-only comparison procedure used by skill and chart workflows."""
+    return call_tool("retrieve_vendor_comparison", {"vendor_id": vendor_id, "topic": topic})
+
+
+@app.mcp_tool()
 @app.mcp_tool_property(
     arg_name="query",
     description="Terms to find in governed HWC knowledge.",

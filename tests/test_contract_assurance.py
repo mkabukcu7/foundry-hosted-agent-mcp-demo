@@ -214,7 +214,18 @@ class MCPTransportTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(evidence[0]["document_set"], document_set)
                 self.assertTrue(evidence[0]["fictional"])
         local_tools = {item.name for item in await modules[0].mcp.list_tools()}
-        self.assertTrue({"retrieve_contract_clauses", "retrieve_rfp_commitments"} <= local_tools)
+        self.assertTrue({
+            "retrieve_contract_clauses",
+            "retrieve_rfp_commitments",
+            "retrieve_vendor_comparison",
+        } <= local_tools)
+        function_comparison = await modules[1].retrieve_vendor_comparison(
+            json.dumps({"arguments": {"topic": "service_credit"}})
+        )
+        self.assertEqual(
+            modules[0].retrieve_vendor_comparison(topic="service_credit")["comparisons"],
+            ast.literal_eval(function_comparison)["comparisons"],
+        )
 
 
 class PrivacyTests(unittest.TestCase):
@@ -274,26 +285,29 @@ class BrowserOwnershipTests(unittest.TestCase):
 
     def test_gateway_reuses_only_server_owned_response_id(self):
         from frontend.assurance_client import AssuranceGateway
-        gateway = AssuranceGateway()
+        calls = []
+
+        class HarnessClient:
+            def respond(self, prompt, conversation_id):
+                calls.append((prompt, conversation_id))
+                response_id = f"server-response-{len(calls)}"
+                return {
+                    "output_text": prompt,
+                    "mode": "live",
+                    "backend": "harness",
+                    "conversation_id": "conversation-1",
+                    "response_id": response_id,
+                    "execution_receipts": [],
+                }
+
+        gateway = AssuranceGateway(harness_client=HarnessClient())
         session = gateway.create_session("alice-cookie")
-        with patch.dict("os.environ", {"CONTRACT_ASSURANCE_LOCAL": "1",
-                                      "CONTRACT_ORCHESTRATOR_BASE_URL": "http://127.0.0.1:8090/"}), \
-             patch("frontend.assurance_client.OpenAI") as client:
-            responses = client.return_value.__enter__.return_value.responses
-            responses.create.side_effect = [
-                SimpleNamespace(id="server-response-1", status="completed", output_text="First"),
-                SimpleNamespace(id="server-response-2", status="completed", output_text="Follow-up"),
-                SimpleNamespace(id="server-response-3", status="completed", output_text="Reset", output=[
-                    SimpleNamespace(type="function_call_output", output='{"specialist_contexts_reset": true}')]),
-            ]
-            first = gateway.respond("alice-cookie", session, "Compare")
-            gateway.respond("alice-cookie", session, "Explain")
-            gateway.respond("alice-cookie", session, "Reset", reset=True)
-            self.assertNotIn("previous_response_id", responses.create.call_args_list[0].kwargs)
-            self.assertEqual(responses.create.call_args_list[1].kwargs["previous_response_id"], "server-response-1")
-            self.assertEqual(responses.create.call_args_list[2].kwargs["tool_choice"]["name"], "reset_assurance_context")
-            self.assertIsNone(gateway.sessions[session].previous_response_id)
-            self.assertNotIn("server-response-1", json.dumps(first))
+        first = gateway.respond("alice-cookie", session, "Compare")
+        gateway.respond("alice-cookie", session, "Explain")
+        gateway.respond("alice-cookie", session, "Reset", reset=True)
+        self.assertEqual(calls, [("Compare", None), ("Explain", "conversation-1")])
+        self.assertIsNone(gateway.sessions[session].previous_response_id)
+        self.assertNotIn("server-response-1", json.dumps(first))
 
 
 if __name__ == "__main__":

@@ -169,6 +169,11 @@ textarea:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; 
 .assurance-workspace button:disabled { opacity: .55; cursor: wait; }
 .assurance-receipts { padding: 14px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .assurance-receipts h2 { margin: 0 0 8px; font-size: 12px; color: var(--ink); }
+.assurance-artifacts { padding: 14px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.assurance-artifacts h2 { margin: 0 0 8px; font-size: 12px; color: var(--ink); }
+.assurance-artifacts #assurance-artifacts { display: flex; flex-wrap: wrap; gap: 8px; }
+.assurance-artifacts a { padding: 8px 10px; color: var(--green); background: var(--green-soft); text-decoration: none; font-weight: 600; }
+.assurance-artifacts a:hover { text-decoration: underline; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1040px) {

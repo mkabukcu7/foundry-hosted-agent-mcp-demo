@@ -2,8 +2,8 @@
 
 ## Operating Model
 
-Microsoft Foundry owns the hosted agent runtime, model connection, scaling,
-Responses endpoint, and agent lifecycle. The Azure Functions MCP extension
+Microsoft Foundry owns the Copilot Harness runtime, model connection, scaling,
+managed agent loop, and agent lifecycle. The Azure Functions MCP extension
 owns the Streamable HTTP endpoint, discovery, protocol lifecycle, hosting, and
 scaling. HWC owns the agent instructions, tool logic, source-system
 authorization, data classification, evaluations, and approval policy. Platform
@@ -15,7 +15,7 @@ retention, and incident response.
 ```mermaid
 flowchart LR
   U[Authorized HWC user] -->|Entra token| F[Microsoft Foundry]
-  F -->|Agent managed identity| G{API Management optional}
+  F -->|Project connection or managed identity| G{API Management optional}
    G -->|Validated MCP request| M[Azure Functions managed MCP extension]
   M -->|Workload identity and least privilege| D[(HWC data services)]
   F --> O[Application Insights]
@@ -60,21 +60,20 @@ The optional contract-assurance path is separate from the HWC deterministic UI:
 
 ```mermaid
 flowchart LR
-   UI[Assurance browser client] -->|Responses HTTP| O[Real hosted orchestrator]
-   O -->|A2A 0.3 JSON-RPC| C[Contract Analyst]
-   O -->|A2A 0.3 JSON-RPC| R[RFP Analyst]
-   C -->|Allowlisted read-only MCP| CT[(Fictional contract clauses)]
-   R -->|Allowlisted read-only MCP| RT[(Fictional RFP commitments)]
+   UI[Assurance browser client] -->|Responses API| H[Foundry Copilot Harness]
+   H -->|Managed subagent capability| C[Contract Evidence Skill]
+   H -->|Managed subagent capability| R[RFP Evidence Skill]
+   H -->|Allowlisted read-only MCP| M[Governed evidence server]
+   M --> CT[(Fictional contract clauses)]
+   M --> RT[(Fictional RFP commitments)]
 ```
 
-Each specialist owns its model conversation history. The orchestrator maps
-trusted caller/parent/specialist to a remote context, never a shared global
-conversation. Reset clears those active histories. Metadata-only trace records
-link network calls and demonstrate reuse without logging their content. The
-browser gateway retains protocol continuation IDs server-side and checks browser
-ownership. Local runs use separate real hosting processes, not deployed Foundry
-resources; deployed protocol/authentication verification remains a separate gate.
-See the README for setup, preview protocol/version constraints, and trace checks.
+The Harness owns conversation history and selects the versioned Skills or
+managed subagents needed for each request. The browser gateway retains the
+server-owned conversation ID, checks browser ownership, and exposes metadata-only
+MCP activity. There is no alternate custom hosted-agent transport in the active
+deployment or browser path. A lost first response leaves the session unresolved
+rather than creating a replacement conversation and hiding the ambiguity.
 
 ## Production Decisions
 
