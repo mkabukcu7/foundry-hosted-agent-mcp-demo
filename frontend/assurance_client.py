@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import json
 import secrets
 from threading import Lock
+import time
 
 def execution_receipts(response):
     receipts = []
@@ -47,10 +48,18 @@ class BrowserSession:
     harness_conversation_id: str | None = None
     unresolved: bool = False
     artifacts: dict = field(default_factory=dict)
+    created_at: float = field(default_factory=time.monotonic)
+    last_used_at: float = field(default_factory=time.monotonic)
     lock: Lock = field(default_factory=Lock)
 
 
 class AssuranceGateway:
+    SESSION_TTL_SECONDS = 30 * 60
+    SESSION_LIMIT = 1024
+    ARTIFACT_SESSION_BYTE_LIMIT = 10 * 1024 * 1024
+    ARTIFACT_GLOBAL_BYTE_LIMIT = 50 * 1024 * 1024
+    ARTIFACT_COUNT_LIMIT = 32
+
     def __init__(self, harness_client=None):
         self.sessions = {}
         self.lock = Lock()
@@ -59,17 +68,40 @@ class AssuranceGateway:
     def create_session(self, owner):
         session_id = secrets.token_urlsafe(32)
         with self.lock:
+            self._evict_expired_and_excess_sessions()
             self.sessions[session_id] = BrowserSession(owner)
         return session_id
 
+    def _artifact_size(self, session):
+        return sum(len(item.get("content", b"")) for item in session.artifacts.values())
+
+    def _global_artifact_size(self):
+        return sum(self._artifact_size(session) for session in self.sessions.values())
+
+    def _evict_expired_and_excess_sessions(self):
+        now = time.monotonic()
+        for session_id, session in list(self.sessions.items()):
+            if now - session.last_used_at >= self.SESSION_TTL_SECONDS:
+                self.sessions.pop(session_id, None)
+        while len(self.sessions) >= self.SESSION_LIMIT:
+            oldest = min(self.sessions, key=lambda key: self.sessions[key].last_used_at)
+            self.sessions.pop(oldest, None)
+
     def respond(self, owner, session_id, prompt, reset=False):
         with self.lock:
+            self._evict_expired_and_excess_sessions()
             session = self.sessions.get(session_id)
         if not session or not secrets.compare_digest(session.owner, owner):
             raise PermissionError("This assurance session is not owned by this browser.")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8000:
             raise ValueError("Enter a question of at most 8000 characters.")
+        if self.harness_client is None:
+            from frontend.harness_client import HarnessAssuranceClient
+            self.harness_client = HarnessAssuranceClient()
+        if hasattr(self.harness_client, "preflight"):
+            self.harness_client.preflight()
         with session.lock:
+            session.last_used_at = time.monotonic()
             if session.unresolved:
                 raise RuntimeError("A previous Copilot Harness call has an unresolved outcome. Retry the same request or reset after investigating.")
             if reset:
@@ -84,17 +116,37 @@ class AssuranceGateway:
                     "execution_receipts": [{"status": "contexts_reset"}],
                 }
             session.unresolved = True
-        if self.harness_client is None:
-            from frontend.harness_client import HarnessAssuranceClient
-            self.harness_client = HarnessAssuranceClient()
         try:
             result = self.harness_client.respond(prompt, session.harness_conversation_id)
-            with session.lock:
+            public_artifacts = []
+            artifact_receipts = []
+            with self.lock, session.lock:
                 session.harness_conversation_id = result["conversation_id"]
                 session.previous_response_id = result["response_id"]
                 session.unresolved = False
-                public_artifacts = []
                 for artifact in result.get("artifacts", []):
+                    content = artifact.get("content", b"")
+                    if len(content) > self.ARTIFACT_SESSION_BYTE_LIMIT:
+                        artifact_receipts.append({
+                            "status": "artifact_rejected",
+                            "filename": artifact["filename"],
+                            "reason": "session_byte_limit",
+                        })
+                        continue
+                    while (
+                        self._artifact_size(session) + len(content) > self.ARTIFACT_SESSION_BYTE_LIMIT
+                        or len(session.artifacts) >= self.ARTIFACT_COUNT_LIMIT
+                    ):
+                        session.artifacts.pop(next(iter(session.artifacts)))
+                    while self._global_artifact_size() + len(content) > self.ARTIFACT_GLOBAL_BYTE_LIMIT:
+                        candidates = [
+                            item for item in self.sessions.values()
+                            if item is not session and item.artifacts
+                        ]
+                        if not candidates:
+                            break
+                        oldest_session = min(candidates, key=lambda item: item.last_used_at)
+                        oldest_session.artifacts.pop(next(iter(oldest_session.artifacts)))
                     artifact_id = secrets.token_urlsafe(18)
                     session.artifacts[artifact_id] = artifact
                     public_artifacts.append({
@@ -109,8 +161,12 @@ class AssuranceGateway:
             return {
                 key: value
                 for key, value in result.items()
-                if key not in {"conversation_id", "response_id", "artifacts"}
-            } | {"reset": False, "artifacts": public_artifacts}
+                if key not in {"conversation_id", "response_id", "artifacts", "execution_receipts"}
+            } | {
+                "reset": False,
+                "artifacts": public_artifacts,
+                "execution_receipts": result.get("execution_receipts", []) + artifact_receipts,
+            }
         except Exception:
             # A lost response may have reached the harness. Keep the session
             # unresolved instead of replaying or silently discarding context.
@@ -120,10 +176,12 @@ class AssuranceGateway:
 
     def download_artifact(self, owner, session_id, artifact_id):
         with self.lock:
+            self._evict_expired_and_excess_sessions()
             session = self.sessions.get(session_id)
         if not session or not secrets.compare_digest(session.owner, owner):
             raise PermissionError("This assurance session is not owned by this browser.")
         with session.lock:
+            session.last_used_at = time.monotonic()
             artifact = session.artifacts.get(artifact_id)
         if artifact is None:
             raise ValueError("Unknown or expired artifact.")

@@ -22,6 +22,37 @@ PROMPTS = (
     "Call retrieve_vendor_comparison directly for northstar-demo. Do not select a chart Skill.",
 )
 
+EXPECTED_RECEIPTS = (
+    lambda receipts: any(
+        receipt.get("activity") == "function_call"
+        and receipt.get("name") == "skill"
+        and receipt.get("activity_status") == "completed"
+        for receipt in receipts
+    ),
+    lambda receipts: {
+        receipt.get("name")
+        for receipt in receipts
+        if receipt.get("activity") == "a2a_preview_call"
+        and receipt.get("activity_status") == "completed"
+    } >= {
+        "northstar-lookup-a2a___SendMessage",
+        "northstar-risk-a2a___SendMessage",
+    },
+    lambda receipts: any(
+        receipt.get("activity") == "mcp_call"
+        and receipt.get("name") == "rsg-governed-evidence___retrieve_vendor_comparison"
+        and receipt.get("activity_status") == "completed"
+        for receipt in receipts
+    ),
+)
+
+
+def validate_receipts(turn_index: int, receipts: list[dict]) -> None:
+    if not EXPECTED_RECEIPTS[turn_index](receipts):
+        raise RuntimeError(
+            f"Turn {turn_index + 1} completed without its required successful execution receipts."
+        )
+
 
 def verify(client=None) -> dict:
     required = ("FOUNDRY_PROJECT_ENDPOINT", "HARNESS_AGENT_NAME")
@@ -32,9 +63,10 @@ def verify(client=None) -> dict:
     client = client or HarnessAssuranceClient()
     conversation_id = None
     turns = []
-    for prompt in PROMPTS:
+    for turn_index, prompt in enumerate(PROMPTS):
         result = client.respond(prompt, conversation_id)
         conversation_id = result["conversation_id"]
+        validate_receipts(turn_index, result.get("execution_receipts", []))
         turns.append({
             "prompt": prompt,
             "output_text": result["output_text"],

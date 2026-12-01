@@ -94,18 +94,22 @@ class HarnessAssuranceClient:
         from azure.identity import DefaultAzureCredential
         return AIProjectClient, DefaultAzureCredential
 
-    def respond(self, prompt: str, conversation_id: str | None = None) -> dict:
+    def preflight(self) -> tuple[str, str]:
         endpoint = os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip()
         agent_name = os.getenv("HARNESS_AGENT_NAME", "").strip()
         if not endpoint or not agent_name:
             raise RuntimeError(
                 "Harness mode requires FOUNDRY_PROJECT_ENDPOINT and HARNESS_AGENT_NAME; no fallback is used."
             )
+        return endpoint, agent_name
+
+    def respond(self, prompt: str, conversation_id: str | None = None) -> dict:
+        endpoint, agent_name = self.preflight()
         project_factory, credential_factory = self._factories()
         with credential_factory() as credential, project_factory(
             endpoint=endpoint, credential=credential, allow_preview=True
         ) as project:
-            with project.get_openai_client(agent_name=agent_name) as client:
+            with project.get_openai_client(agent_name=agent_name, max_retries=0) as client:
                 if conversation_id is None:
                     conversation_id = client.conversations.create().id
                 response = client.responses.create(conversation=conversation_id, input=prompt)
@@ -123,16 +127,11 @@ class HarnessAssuranceClient:
         }
 
     def download_artifact(self, container_id: str, file_id: str) -> bytes:
-        endpoint = os.getenv("FOUNDRY_PROJECT_ENDPOINT", "").strip()
-        agent_name = os.getenv("HARNESS_AGENT_NAME", "").strip()
-        if not endpoint or not agent_name:
-            raise RuntimeError(
-                "Harness mode requires FOUNDRY_PROJECT_ENDPOINT and HARNESS_AGENT_NAME; no fallback is used."
-            )
+        endpoint, agent_name = self.preflight()
         project_factory, credential_factory = self._factories()
         with credential_factory() as credential, project_factory(
             endpoint=endpoint, credential=credential, allow_preview=True
         ) as project:
-            with project.get_openai_client(agent_name=agent_name) as client:
+            with project.get_openai_client(agent_name=agent_name, max_retries=0) as client:
                 content = client.containers.files.content.retrieve(file_id, container_id=container_id)
         return content.read()
