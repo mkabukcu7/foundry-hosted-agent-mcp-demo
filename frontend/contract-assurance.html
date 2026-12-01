@@ -9,19 +9,21 @@
 <body>
   <header class="topbar">
     <div class="brand"><div><span class="brand-context">Vendor oversight</span><strong>Vendor Contract Assurance</strong><span class="brand-value">Northstar Cloud Services &#183; Fictional demo terms</span></div></div>
-    <nav class="system-status"><a href="/">Exception workspace</a><span class="divider"></span><span id="assurance-status" role="status">Live orchestrator</span></nav>
+    <nav class="system-status"><span>Microsoft Foundry</span><span class="divider"></span><span id="assurance-status" role="status">Managed Copilot Harness</span></nav>
   </header>
   <main class="assurance-workspace">
     <section class="briefing" aria-labelledby="assurance-title">
       <div class="briefing-header"><div><span class="eyebrow">Read-only review</span><h1 id="assurance-title">Commitments vs. contract</h1></div><button id="assurance-reset" type="button">Reset conversation</button></div>
-      <div class="assurance-participants" aria-label="Review participants"><span>Assurance orchestrator</span><span>Contract Analyst</span><span>RFP Analyst</span></div>
+      <div class="assurance-participants" aria-label="Managed harness participants"><span>Foundry Copilot Harness</span><span>Contract Evidence Skill</span><span>RFP Evidence Skill</span></div>
       <div id="assurance-conversation" class="conversation" aria-live="polite"></div>
       <div class="quick-actions assurance-prompts">
-        <button type="button" data-assurance-prompt="Compare this vendor's contract with its RFP commitments.">Compare commitments</button>
-        <button type="button" data-assurance-prompt="Generate synthetic findings, then have the RFP Analyst read and validate the document.">Generate and validate findings</button>
-        <button type="button" data-assurance-prompt="What did they promise instead for service credits?">Find the original promise</button>
+        <button type="button" data-assurance-prompt="Use the parallel-agent-review skill. For northstar-demo service credits, invoke northstar_data_lookup and northstar_risk_summary in parallel. Do not substitute direct MCP calls. Return cited evidence, the risk summary, and both agent/model names."><span>01</span>Multiple external agents</button>
+        <button type="button" data-assurance-prompt="Use the northstar_data_lookup A2A tool to retrieve the Northstar service-credit evidence. State that the answer came from the external agent and its gpt-4.1-mini model."> <span>02</span>Existing agent tool</button>
+        <button type="button" data-assurance-prompt="Use the vendor-chart-workflow skill. Compare northstar-demo, write a Python script, run it, and return the script and PNG chart artifacts without hard-coding evidence values."><span>03</span>Skill: script and chart</button>
+        <button type="button" data-assurance-prompt="Call the retrieve_vendor_comparison MCP tool directly for northstar-demo. Report the results as a tool-procedure response, without selecting the chart skill."><span>04</span>Custom MCP procedure</button>
       </div>
-      <section class="assurance-receipts" aria-label="Execution receipts"><h2>Execution status</h2><div id="assurance-receipts" role="status">Not verified</div></section>
+      <section class="assurance-receipts" aria-label="Execution receipts"><h2>Harness routing trace</h2><div id="assurance-receipts" role="status">Not run</div></section>
+      <section class="assurance-artifacts" aria-label="Generated artifacts"><h2>Generated artifacts</h2><div id="assurance-artifacts" role="status">No files generated</div></section>
       <form id="assurance-form" class="composer"><label for="assurance-prompt">Question for the review</label><div class="composer-row"><textarea id="assurance-prompt" rows="2" maxlength="8000" required></textarea><button id="assurance-send" type="submit" title="Send question" aria-label="Send question">&#8593;</button></div></form>
     </section>
   </main>

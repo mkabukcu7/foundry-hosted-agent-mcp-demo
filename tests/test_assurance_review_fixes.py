@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -62,32 +63,32 @@ class GatewayReviewTests(unittest.TestCase):
             worker.join()
 
     def test_first_call_timeout_blocks_reset_and_different_input(self):
-        gateway = AssuranceGateway()
+        class BrokenHarnessClient:
+            calls = 0
+
+            def respond(self, prompt, conversation_id):
+                self.calls += 1
+                raise TimeoutError("Response lost after remote execution")
+
+        client = BrokenHarnessClient()
+        gateway = AssuranceGateway(harness_client=client)
         session_id = gateway.create_session("owner")
-        with patch.dict("os.environ", {"CONTRACT_ASSURANCE_LOCAL": "1",
-                                      "CONTRACT_ORCHESTRATOR_BASE_URL": "http://127.0.0.1:8090/"}), \
-             patch("frontend.assurance_client.OpenAI") as client:
-            create = client.return_value.__enter__.return_value.responses.create
-            create.side_effect = TimeoutError("Response lost after remote execution")
-            with self.assertRaises(TimeoutError):
-                gateway.respond("owner", session_id, "Compare")
-            for reset in (True, False):
-                with self.assertRaisesRegex(RuntimeError, "unresolved"):
-                    gateway.respond("owner", session_id, "Reset" if reset else "Different question", reset=reset)
-            self.assertEqual(create.call_count, 1)
-            self.assertTrue(gateway.sessions[session_id].unresolved)
-            self.assertIsNone(gateway.sessions[session_id].previous_response_id)
+        with self.assertRaises(TimeoutError):
+            gateway.respond("owner", session_id, "Compare")
+        for reset in (True, False):
+            with self.assertRaisesRegex(RuntimeError, "unresolved"):
+                gateway.respond("owner", session_id, "Reset" if reset else "Different question", reset=reset)
+        self.assertEqual(client.calls, 1)
+        self.assertTrue(gateway.sessions[session_id].unresolved)
+        self.assertIsNone(gateway.sessions[session_id].previous_response_id)
 
     def test_never_invoked_session_can_reset_without_claiming_remote_acknowledgement(self):
-        gateway = AssuranceGateway()
+        client = SimpleNamespace(respond=lambda *args: self.fail("Harness call was not expected"))
+        gateway = AssuranceGateway(harness_client=client)
         session_id = gateway.create_session("owner")
-        with patch.dict("os.environ", {"CONTRACT_ASSURANCE_LOCAL": "1",
-                                      "CONTRACT_ORCHESTRATOR_BASE_URL": "http://127.0.0.1:8090/"}), \
-             patch("frontend.assurance_client.OpenAI") as client:
-            result = gateway.respond("owner", session_id, "Reset", reset=True)
-            self.assertTrue(result["reset"])
-            self.assertNotIn("execution_receipts", result)
-            client.return_value.__enter__.return_value.responses.create.assert_not_called()
+        result = gateway.respond("owner", session_id, "Reset", reset=True)
+        self.assertTrue(result["reset"])
+        self.assertEqual(result["execution_receipts"], [{"status": "contexts_reset"}])
 
 
 class PackageReviewTests(unittest.TestCase):

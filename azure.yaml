@@ -1,59 +1,30 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
 
-name: foundry-hosted-agent-mcp-demo
-metadata:
-    template: foundry-hosted-agent-mcp-demo@0.0.1
 infra:
     path: infra
+metadata:
+    template: foundry-hosted-agent-mcp-demo@0.0.1
+name: foundry-hosted-agent-mcp-demo
 services:
     foundry-project:
-        host: azure.ai.project
         endpoint: ${FOUNDRY_PROJECT_ENDPOINT}
-    hwc-governed-agent:
-        project: ./agent
-        host: azure.ai.agent
-        language: python
-        uses:
-            - foundry-project
-            - mcp-server
-        codeConfiguration:
-            dependencyResolution: remote_build
-            entryPoint: main.py
-            runtime: python_3_13
-        container:
-            resources:
-                cpu: "0.5"
-                memory: 1Gi
-        kind: hosted
-        name: hwc-governed-agent
-        protocols:
-            - protocol: responses
-              version: 2.0.0
-        env:
-            HWC_DATA_SOURCE: fabric
-            FABRIC_WORKSPACE_ID: ${FABRIC_WORKSPACE_ID}
-            FABRIC_LAKEHOUSE_ID: ${FABRIC_LAKEHOUSE_ID}
-            FABRIC_SQL_ENDPOINT: ${FABRIC_SQL_ENDPOINT}
-            FABRIC_SQL_DATABASE: ${FABRIC_SQL_DATABASE}
-            FABRIC_SCHEMA: dbo
-            FABRIC_TABLE: exception_tracking
-            FABRIC_SUMMARY_VIEW: vw_exception_summary
-            ONELAKE_DFS_ENDPOINT: https://onelake.dfs.fabric.microsoft.com
-            AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
-            MCP_SERVER_URL: https://${SERVICE_API_DEFAULT_HOSTNAME}/runtime/webhooks/mcp
-            MCP_AUDIENCE: ${ENTRA_IDENTIFIER_URI}
-            ENABLE_SENSITIVE_DATA: "false"
-            ENABLE_MESSAGE_EVENTS: "false"
-            ENABLE_CONSOLE_EXPORTERS: "false"
-            AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED: "false"
-            ENABLE_A365_OBSERVABILITY: "false"
+        host: azure.ai.project
     mcp-server:
-        project: ./mcp-server
-        host: function
-        resourceName: ${SERVICE_API_NAME}
-        language: python
         dist: ../.azure/mcp-server
         hooks:
             prepackage:
                 kind: python
                 run: ../scripts/package_mcp.py
+        host: function
+        language: python
+        project: ./mcp-server
+        resourceName: ${SERVICE_API_NAME}
+    rsg-contract-assurance-harness:
+        harness:
+            type: microsoft_copilot_preview
+        host: azure.ai.agent
+        instructions: Read-only contract assurance agent. Use the versioned contract and RFP skills plus the allowlisted governed-evidence MCP server.
+        kind: prompt
+        model: gpt-5-mini
+        name: rsg-contract-assurance-harness
+        project: rsg-contract-assurance-harness

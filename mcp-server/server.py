@@ -3,7 +3,7 @@
 import copy
 
 from shared.data import KNOWLEDGE, get_business_records
-from shared.contract_assurance import VENDOR_ID, retrieve_terms
+from shared.contract_assurance import VENDOR_ID, compare_evidence, retrieve_terms
 from shared.validation import optional_positive_int, required_text
 
 TOOLS = [
@@ -16,6 +16,8 @@ TOOLS = [
          "inputSchema": {"type": "object", "properties": {"vendor_id": {"type": "string"}, "topic": {"type": "string"}}}}
         for name, document_set in (("retrieve_contract_clauses", "contract"), ("retrieve_rfp_commitments", "rfp"))
     ],
+    {"name": "retrieve_vendor_comparison", "description": "Run the governed comparison procedure and return cited contract/RFP chart data; no writes.",
+     "inputSchema": {"type": "object", "properties": {"vendor_id": {"type": "string"}, "topic": {"type": "string"}}}},
 ]
 STATE = {}
 
@@ -39,6 +41,20 @@ def call_tool(name, arguments):
         if topic is not None:
             topic = required_text(topic, "topic")
         return retrieve_terms(document_set, vendor_id, topic)
+    if name == "retrieve_vendor_comparison":
+        vendor_id = required_text(arguments.get("vendor_id", VENDOR_ID), "vendor_id")
+        topic = arguments.get("topic")
+        if topic is not None:
+            topic = required_text(topic, "topic")
+        contract = retrieve_terms("contract", vendor_id, topic)
+        rfp = retrieve_terms("rfp", vendor_id, topic)
+        return {
+            "vendor_id": vendor_id,
+            "comparisons": compare_evidence(contract, rfp),
+            "contract_count": len(contract),
+            "rfp_count": len(rfp),
+            "fictional": True,
+        }
     if name == "search_hwc_knowledge":
         query = required_text(arguments.get("query"), "query").lower()
         category = arguments.get("category")

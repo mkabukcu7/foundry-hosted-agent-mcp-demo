@@ -2,6 +2,7 @@
 
 import json
 from http.cookies import SimpleCookie
+import mimetypes
 import secrets
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +40,11 @@ class DemoHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/":
+            self.path = "/contract-assurance.html"
+        if request.path == "/api/assurance/artifact":
+            self._assurance_artifact(request)
+            return
         if request.path == "/api/health":
             try:
                 HostedAgent().discover_tools()
@@ -127,7 +133,44 @@ class DemoHandler(SimpleHTTPRequestHandler):
         except ValueError as error:
             self._json_response(400, {"error": str(error)})
         except Exception:
-            self._json_response(502, {"error": "Live orchestrator unavailable or incomplete. No mock fallback. Check service configuration and metadata traces."})
+            self._json_response(502, {"error": "Foundry Copilot Harness unavailable or incomplete. No mock fallback. Check service configuration and activity metadata."})
+
+    def _assurance_artifact(self, request):
+        try:
+            host = self.headers.get("Host", "")
+            authority = urlsplit("//" + host)
+            if (authority.hostname not in {"localhost", "127.0.0.1", "::1"}
+                    or authority.username is not None or authority.password is not None
+                    or authority.path or authority.query or authority.fragment
+                    or authority.port != self.server.server_port):
+                self._json_response(403, {"error": "Loopback Host required."})
+                return
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            owner = cookies["assurance_owner"].value if "assurance_owner" in cookies else None
+            if not owner:
+                self._json_response(403, {"error": "Start an assurance session first."})
+                return
+            query = parse_qs(request.query)
+            artifact, content = assurance_gateway().download_artifact(
+                owner,
+                query.get("session_id", [""])[0],
+                query.get("artifact_id", [""])[0],
+            )
+            filename = Path(artifact["filename"]).name
+            content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(content)
+        except PermissionError as error:
+            self._json_response(403, {"error": str(error)})
+        except ValueError as error:
+            self._json_response(404, {"error": str(error)})
+        except Exception:
+            self._json_response(502, {"error": "Harness artifact is unavailable."})
 
     def _json_response(self, status, payload, cookie=None):
         body = json.dumps(payload).encode("utf-8")

@@ -1,17 +1,10 @@
-"""Server-owned browser sessions for real hosted or Copilot Harness agents."""
+"""Server-owned browser sessions for the Foundry Copilot Harness agent."""
 
-import asyncio
 import ast
 from dataclasses import dataclass, field
-import os
 import json
 import secrets
 from threading import Lock
-
-from openai import OpenAI
-
-from agent.assurance_runtime import api_version_params, auth_headers, validate_endpoint
-
 
 def execution_receipts(response):
     receipts = []
@@ -53,6 +46,7 @@ class BrowserSession:
     previous_response_id: str | None = None
     harness_conversation_id: str | None = None
     unresolved: bool = False
+    artifacts: dict = field(default_factory=dict)
     lock: Lock = field(default_factory=Lock)
 
 
@@ -75,20 +69,13 @@ class AssuranceGateway:
             raise PermissionError("This assurance session is not owned by this browser.")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8000:
             raise ValueError("Enter a question of at most 8000 characters.")
-        backend = os.environ.get("ASSURANCE_BACKEND", "hosted").strip().lower()
-        if backend == "harness":
-            return self._respond_harness(session, prompt, reset)
-        if backend != "hosted":
-            raise ValueError("ASSURANCE_BACKEND must be 'hosted' or 'harness'.")
-        return self._respond_hosted(session, prompt, reset)
-
-    def _respond_harness(self, session, prompt, reset):
         with session.lock:
             if session.unresolved:
-                raise RuntimeError("A previous hosted call has an unresolved outcome. Retry the same request or reset after investigating.")
+                raise RuntimeError("A previous Copilot Harness call has an unresolved outcome. Retry the same request or reset after investigating.")
             if reset:
                 session.harness_conversation_id = None
                 session.previous_response_id = None
+                session.artifacts.clear()
                 return {
                     "output_text": "Harness conversation reset.",
                     "mode": "live",
@@ -100,40 +87,51 @@ class AssuranceGateway:
         if self.harness_client is None:
             from frontend.harness_client import HarnessAssuranceClient
             self.harness_client = HarnessAssuranceClient()
-        result = self.harness_client.respond(prompt, session.harness_conversation_id)
-        with session.lock:
-            session.harness_conversation_id = result["conversation_id"]
-            session.previous_response_id = result["response_id"]
-            session.unresolved = False
-        result["reset"] = False
-        return result
+        try:
+            result = self.harness_client.respond(prompt, session.harness_conversation_id)
+            with session.lock:
+                session.harness_conversation_id = result["conversation_id"]
+                session.previous_response_id = result["response_id"]
+                session.unresolved = False
+                public_artifacts = []
+                for artifact in result.get("artifacts", []):
+                    artifact_id = secrets.token_urlsafe(18)
+                    session.artifacts[artifact_id] = artifact
+                    public_artifacts.append({
+                        "artifact_id": artifact_id,
+                        "filename": artifact["filename"],
+                        "bytes": artifact.get("bytes"),
+                        "download_url": (
+                            f"/api/assurance/artifact?session_id={session_id}"
+                            f"&artifact_id={artifact_id}"
+                        ),
+                    })
+            return {
+                key: value
+                for key, value in result.items()
+                if key not in {"conversation_id", "response_id", "artifacts"}
+            } | {"reset": False, "artifacts": public_artifacts}
+        except Exception:
+            # A lost response may have reached the harness. Keep the session
+            # unresolved instead of replaying or silently discarding context.
+            with session.lock:
+                session.unresolved = True
+            raise
 
-    def _respond_hosted(self, session, prompt, reset):
-        url = os.environ.get("CONTRACT_ORCHESTRATOR_BASE_URL", "").strip()
-        if not url:
-            raise RuntimeError("Live orchestrator is not configured. No mock fallback is available.")
-        validate_endpoint(url)
-        headers = asyncio.run(auth_headers(url))
-        with session.lock, OpenAI(base_url=url, api_key=headers.get("Authorization", "Bearer local-demo")[7:],
-                                 timeout=180, max_retries=0, default_query=api_version_params(url)) as client:
-            if session.unresolved:
-                raise RuntimeError("A previous hosted call has an unresolved outcome. Its histories cannot be safely resumed or reset.")
-            options = {"input": prompt, "store": True}
-            if session.previous_response_id:
-                options["previous_response_id"] = session.previous_response_id
-            if reset:
-                if session.previous_response_id is None:
-                    return {"output_text": "Conversation reset.", "mode": "live", "backend": "hosted", "reset": True}
-                options["input"] = "Reset both specialist contexts now."
-                options["tool_choice"] = {"type": "function", "name": "reset_assurance_context"}
-            session.unresolved = True
-            response = client.responses.create(**options)
-            if response.status != "completed":
-                raise RuntimeError("Live orchestrator did not complete; no mock result was substituted.")
-            receipts = execution_receipts(response)
-            if reset and not any(receipt["status"] == "contexts_reset" for receipt in receipts):
-                raise RuntimeError("Reset was not confirmed by an execution receipt. Context has not been silently discarded.")
-            session.previous_response_id = None if reset else response.id
-            session.unresolved = False
-            return {"output_text": response.output_text, "mode": "live", "backend": "hosted",
-                    "reset": reset, "execution_receipts": receipts}
+    def download_artifact(self, owner, session_id, artifact_id):
+        with self.lock:
+            session = self.sessions.get(session_id)
+        if not session or not secrets.compare_digest(session.owner, owner):
+            raise PermissionError("This assurance session is not owned by this browser.")
+        with session.lock:
+            artifact = session.artifacts.get(artifact_id)
+        if artifact is None:
+            raise ValueError("Unknown or expired artifact.")
+        if self.harness_client is None:
+            from frontend.harness_client import HarnessAssuranceClient
+            self.harness_client = HarnessAssuranceClient()
+        if "content" in artifact:
+            return artifact, artifact["content"]
+        return artifact, self.harness_client.download_artifact(
+            artifact["container_id"], artifact["file_id"]
+        )

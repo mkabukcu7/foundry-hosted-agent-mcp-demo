@@ -42,7 +42,20 @@ class ToolTests(unittest.TestCase):
         )
 
     def test_discovery_has_all_tools(self):
-        self.assertEqual({tool["name"] for tool in mcp.TOOLS}, {"search_hwc_knowledge", "list_business_summaries", "get_business_summary", "prepare_follow_up_action", "retrieve_contract_clauses", "retrieve_rfp_commitments"})
+        self.assertEqual({tool["name"] for tool in mcp.TOOLS}, {"search_hwc_knowledge", "list_business_summaries", "get_business_summary", "prepare_follow_up_action", "retrieve_contract_clauses", "retrieve_rfp_commitments", "retrieve_vendor_comparison"})
+
+    def test_comparison_tool_returns_chart_ready_evidence(self):
+        result = mcp.call_tool("retrieve_vendor_comparison", {"vendor_id": "northstar-demo"})
+        self.assertEqual(
+            [item["status"] for item in result["comparisons"]],
+            ["discrepancy", "discrepancy", "discrepancy", "match"],
+        )
+        self.assertEqual(result["contract_count"], 4)
+        self.assertEqual(result["rfp_count"], 4)
+        self.assertEqual(
+            result["comparisons"][0]["source_ids"],
+            ["DEMO-NS-CON-001", "DEMO-NS-RFP-001"],
+        )
 
     def test_lists_all_business_summaries(self):
         mcp.STATE["HWC-1002"] = {

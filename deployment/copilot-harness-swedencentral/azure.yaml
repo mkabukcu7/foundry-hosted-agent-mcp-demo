@@ -1,0 +1,124 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+infra:
+    provider: microsoft.foundry
+name: rsg-contract-assurance-harness
+services:
+    ai-project:
+        deployments:
+            - model:
+                format: OpenAI
+                name: gpt-5-mini
+                version: "2025-08-07"
+              name: gpt-5-mini
+              sku:
+                capacity: 30
+                name: GlobalStandard
+            - model:
+                format: OpenAI
+                name: gpt-4.1-mini
+                version: "2025-04-14"
+              name: gpt-4.1-mini
+              sku:
+                capacity: 10
+                name: GlobalStandard
+            - model:
+                format: OpenAI
+                name: gpt-4.1
+                version: "2025-04-14"
+              name: gpt-4.1
+              sku:
+                capacity: 10
+                name: GlobalStandard
+        host: azure.ai.project
+    rsg-contract-assurance-harness:
+        harness:
+            type: microsoft_copilot_preview
+        host: azure.ai.agent
+        instructions: ./harness-instructions.md
+        kind: prompt
+        model: gpt-5-mini
+        name: rsg-contract-assurance-harness
+        project: .
+        tools:
+            - type: mcp
+              server_label: rsg-governed-evidence
+              server_url: https://func-api-nowhyh5puoj7q.azurewebsites.net/runtime/webhooks/mcp
+              project_connection_id: rsg-governed-evidence
+              allowed_tools:
+                  - retrieve_contract_clauses
+                  - retrieve_rfp_commitments
+                  - retrieve_vendor_comparison
+              require_approval: never
+            - type: code_interpreter
+            - type: a2a_preview
+              name: northstar_data_lookup
+              description: Ask the separately deployed data-lookup agent to retrieve cited Northstar contract and RFP records when a request explicitly asks for the external lookup agent.
+              project_connection_id: northstar-lookup-a2a
+            - type: a2a_preview
+              name: northstar_risk_summary
+              description: Ask the separately deployed risk-summary agent to analyze governed contract/RFP discrepancies and summarize operational implications. Use alongside the lookup agent when parallel independent analysis is requested.
+              project_connection_id: northstar-risk-a2a
+            - type: microsoft_copilot_toolset_preview
+              defaultConfig:
+                  enabled: false
+              configs:
+                  - name: subagents
+                    enabled: true
+        skills:
+            - name: contract-evidence-analysis
+              version: "1"
+            - name: rfp-evidence-analysis
+              version: "1"
+            - name: vendor-chart-workflow
+              version: "2"
+            - name: parallel-agent-review
+              version: "1"
+        uses:
+            - ai-project
+    northstar-data-lookup:
+        host: azure.ai.agent
+        instructions: |
+          You are a read-only governed vendor data lookup agent. Northstar Cloud Services
+          uses vendor_id northstar-demo. Use the retrieve_contract_clauses and
+          retrieve_rfp_commitments MCP tools for every factual answer. Return cited
+          source records only, distinguish contract terms from RFP commitments, and
+          never infer missing evidence or provide legal advice. This agent is called
+          by a separate orchestrator over A2A.
+        kind: prompt
+        model: gpt-4.1-mini
+        name: northstar-data-lookup
+        project: .
+        tools:
+            - type: mcp
+              server_label: rsg-governed-evidence
+              server_url: https://func-api-nowhyh5puoj7q.azurewebsites.net/runtime/webhooks/mcp
+              project_connection_id: rsg-governed-evidence
+              allowed_tools:
+                  - retrieve_contract_clauses
+                  - retrieve_rfp_commitments
+              require_approval: never
+        uses:
+            - ai-project
+    northstar-risk-summary:
+        host: azure.ai.agent
+        instructions: |
+          You are a read-only operational risk analyst for fictional vendor evidence.
+          For every factual answer, call retrieve_vendor_comparison for vendor_id
+          northstar-demo. Summarize discrepancies and business implications without
+          providing legal advice. Cite every source ID and do not modify records.
+          This agent is called by a separate orchestrator over A2A.
+        kind: prompt
+        model: gpt-4.1
+        name: northstar-risk-summary
+        project: .
+        tools:
+            - type: mcp
+              server_label: rsg-governed-evidence
+              server_url: https://func-api-nowhyh5puoj7q.azurewebsites.net/runtime/webhooks/mcp
+              project_connection_id: rsg-governed-evidence
+              allowed_tools:
+                  - retrieve_vendor_comparison
+              require_approval: never
+        uses:
+            - ai-project
