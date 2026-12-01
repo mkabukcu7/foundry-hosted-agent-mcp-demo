@@ -1,7 +1,8 @@
 # Foundry Copilot Harness + Remote MCP Demo
 
-This sample demonstrates one Microsoft Foundry-managed Copilot Harness agent
-coordinating versioned Skills, subagents, and a governed remote MCP server.
+This sample demonstrates a Microsoft Foundry-managed Copilot Harness agent
+coordinating versioned Skills, generic subagents, two existing A2A agents, and a
+governed remote MCP server.
 There is no custom hosted-agent runtime in the deployment path. Azure Functions
 owns the MCP endpoint, discovery, protocol lifecycle, hosting, and scaling.
 Northstar Cloud Services and all evidence are fictional demo data.
@@ -11,8 +12,10 @@ Northstar Cloud Services and all evidence are fictional demo data.
 ```mermaid
 flowchart LR
   U[Browser / Responses client] --> A[Foundry Copilot Harness\nManaged Prompt Agent]
-  A --> S[Versioned contract and RFP Skills]
+  A --> S[Versioned Skills]
   A --> X[Managed subagent capability]
+  A -->|A2A| L[northstar-data-lookup\ngpt-4.1-mini]
+  A -->|A2A| R[northstar-risk-summary\ngpt-4.1]
   A -->|Managed identity + Streamable HTTP| P{Optional API Management}
   P --> M[Azure Functions managed MCP extension]
   M --> K[(Read-only governed demo evidence)]
@@ -31,8 +34,12 @@ customer browser flow.
   running on the Microsoft Copilot Harness.
 * **Harness instructions** (`agent/harness-instructions.md`): read-only,
   evidence-grounded coordination policy.
-* **Versioned Skills** (`skills/`): contract and RFP analysis behavior attached
-  by immutable Foundry Skill versions.
+* **Versioned Skills** (`skills/`): contract evidence, RFP evidence,
+  parallel-agent review, and chart workflow procedures attached by immutable
+  Foundry Skill versions.
+* **External A2A agents**: `northstar-data-lookup` on `gpt-4.1-mini` retrieves
+  cited records; `northstar-risk-summary` on `gpt-4.1` analyzes operational
+  implications. Both are independently deployed and called as Harness tools.
 * **Browser gateway** (`frontend/harness_client.py`): invokes the managed
   agent through its Foundry project endpoint and emits metadata-only activity.
 * **Managed remote MCP server** (`mcp-server/`): Azure Functions
@@ -56,7 +63,7 @@ customer browser flow.
 * Access to a configured Microsoft Foundry project and `gpt-5-mini` deployment
 * Microsoft Entra credentials available through `DefaultAzureCredential`
 * An approved Foundry project connection that can reach the remote MCP endpoint
-* Immutable versions for the contract-evidence and RFP-evidence Skills
+* Immutable versions for the four demo Skills
 
 ## Local setup and demo
 
@@ -126,10 +133,21 @@ agent or custom hosted orchestrator is available as a fallback.
 
 ## Vendor Contract Assurance
 
-The customer demo has one active Foundry agent: the declarative
-`rsg-contract-assurance-harness` service in `azure.yaml`. The Foundry-managed
-Copilot Harness owns coordination, conversation state, and the selected Skills.
-The browser cannot switch to or fall back to a custom hosted orchestrator.
+The customer demo has one Foundry Harness orchestrator:
+`rsg-contract-assurance-harness`. It coordinates the following independently
+deployed capabilities:
+
+1. `contract-evidence-analysis` and `rfp-evidence-analysis` Skills.
+2. Generic managed subagents with Harness-owned sessions.
+3. `northstar-data-lookup` on `gpt-4.1-mini` over A2A.
+4. `northstar-risk-summary` on `gpt-4.1` over A2A.
+5. The governed MCP evidence and comparison tools.
+6. `parallel-agent-review` for deterministic multi-agent demonstration.
+7. `vendor-chart-workflow` and Code Interpreter for script/chart execution.
+
+The Foundry-managed Harness owns semantic selection, conversation state,
+parallel coordination, error interpretation, and final synthesis. The browser
+cannot select a route or fall back to a custom hosted orchestrator.
 
 Northstar Cloud Services is fictional. Its seeded terms are **demo terms, not
 customer facts**, contractual interpretation, or legal advice:
@@ -143,10 +161,31 @@ customer facts**, contractual interpretation, or legal advice:
 
 Stable source IDs are `DEMO-NS-RFP-001` through `004` and
 `DEMO-NS-CON-001` through `004`, respectively, in table order. Both MCP
-transports expose `retrieve_contract_clauses` and `retrieve_rfp_commitments`.
-Missing vendor/topic evidence returns no clauses; specialists must abstain.
-Comparison uses only evidence returned by the remote specialists, not a local
-analyst substitute. No tools modify contracts, Fabric records, or approvals.
+transports expose `retrieve_contract_clauses`, `retrieve_rfp_commitments`, and
+the chart-ready `retrieve_vendor_comparison` procedure. Missing vendor/topic
+evidence returns no clauses; Skills and agents must abstain. Comparison uses
+only governed MCP evidence. No tools modify contracts, Fabric records, or
+approvals.
+
+### Customer workflow demonstrations
+
+The UI provides four routes:
+
+1. **Multiple external agents** — selects `parallel-agent-review` and invokes
+   `northstar-data-lookup` and `northstar-risk-summary` independently, normally
+   in parallel. The trace should show two A2A calls.
+2. **Existing agent tool** — routes one request to the separately deployed
+   lookup agent and identifies its model.
+3. **Skill: script and chart** — selects `vendor-chart-workflow`, writes a
+   Python script, and executes it with Code Interpreter. Browser artifact
+   download is currently tabled; chart execution itself remains demonstrable.
+4. **Custom MCP procedure** — calls `retrieve_vendor_comparison` directly so
+   the customer can compare a Skill-driven workflow with a direct tool route.
+
+These routes do not contain application routing code. The Harness interprets
+the request and capability descriptions, selects a route, and returns metadata
+about actual tool/agent calls. Generic subagents are explicitly presented as
+anonymous platform-managed helpers, not separately deployed named agents.
 
 ### Managed Copilot Harness setup
 
@@ -179,8 +218,8 @@ access, provision the versioned skills and Harness agent:
 agent\.venv\Scripts\python.exe scripts\provision_copilot_harness.py
 ```
 
-The equivalent azd-managed declarative definition is in
-[azure.yaml](/workspace/hosted-agent-mcp/foundry-hosted-agent-mcp-demo/azure.yaml).
+The production-shaped Sweden Central definition is in
+[deployment/copilot-harness-swedencentral/azure.yaml](deployment/copilot-harness-swedencentral/azure.yaml).
 Pin the returned skill versions in `HARNESS_CONTRACT_SKILL_VERSION` and
 `HARNESS_RFP_SKILL_VERSION` before deployment. Provisioning and deployment
 are separate explicit steps; this POC never runs Azure deployment commands.
@@ -208,8 +247,8 @@ pretending the remote conversation is safe to replace.
 
 The browser process authenticates to Foundry with `DefaultAzureCredential`.
 The Harness reaches the MCP server through
-`HARNESS_MCP_PROJECT_CONNECTION_ID`; the allowlist exposes only the contract and
-RFP retrieval tools. No credential, prompt, document bytes, or tool result is
+`HARNESS_MCP_PROJECT_CONNECTION_ID`; the allowlist exposes the contract, RFP,
+and comparison retrieval tools. No credential, prompt, document bytes, or tool result is
 added to the activity receipts shown by the UI.
 
 Reset starts a new local conversation reference without making any claim that
