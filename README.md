@@ -120,16 +120,22 @@ winget install --id Microsoft.msodbcsql.18 --exact
 
 ### Demo frontend
 
-With the MCP server running on port 8001, start the customer-facing demo UI
-from the repository root:
+Start the customer-facing demo UI from the repository root:
 
 ```powershell
 agent\.venv\Scripts\python.exe frontend\server.py
 ```
 
 Open `http://127.0.0.1:5173`. The root URL opens the managed Copilot Harness
-review directly. It always invokes the configured Foundry agent; no deterministic
-agent or custom hosted orchestrator is available as a fallback.
+review directly. The browser process is local, but the assurance response comes
+from the deployed Foundry Harness, which uses deployed MCP and A2A endpoints.
+There is no deterministic Harness test double or custom hosted-orchestrator
+fallback in this route.
+
+A local MCP process on port 8001 is needed only for the native/local development
+path or the legacy HWC endpoints. The Harness deployment must use the remotely
+reachable Azure Functions MCP URL in `MCP_SERVER_URL`; Foundry cannot call
+`127.0.0.1`.
 
 ## Vendor Contract Assurance
 
@@ -142,12 +148,15 @@ deployed capabilities:
 3. `northstar-data-lookup` on `gpt-4.1-mini` over A2A.
 4. `northstar-risk-summary` on `gpt-4.1` over A2A.
 5. The governed MCP evidence and comparison tools.
-6. `parallel-agent-review` for deterministic multi-agent demonstration.
+6. `parallel-agent-review` for a focused, repeatable multi-agent demonstration.
 7. `vendor-chart-workflow` and Code Interpreter for script/chart execution.
 
 The Foundry-managed Harness owns semantic selection, conversation state,
-parallel coordination, error interpretation, and final synthesis. The browser
-cannot select a route or fall back to a custom hosted orchestrator.
+parallel coordination, error interpretation, and final synthesis. Routing is
+model-driven and therefore not a guaranteed decision tree; the focused
+multi-agent Skill narrows the behavior when the demo must show both external
+agents. The browser sends the request and renders metadata-only activity; it
+does not select a route or fall back to a custom hosted orchestrator.
 
 Northstar Cloud Services is fictional. Its seeded terms are **demo terms, not
 customer facts**, contractual interpretation, or legal advice:
@@ -173,7 +182,8 @@ The UI provides four routes:
 
 1. **Multiple external agents** — selects `parallel-agent-review` and invokes
    `northstar-data-lookup` and `northstar-risk-summary` independently, normally
-   in parallel. The trace should show two A2A calls.
+   in parallel. Verified A2A execution receipts should show both calls; prose
+   alone is not treated as proof.
 2. **Existing agent tool** — routes one request to the separately deployed
    lookup agent and identifies its model.
 3. **Skill: script and chart** — selects `vendor-chart-workflow`, writes a
@@ -184,7 +194,12 @@ The UI provides four routes:
 
 These routes do not contain application routing code. The Harness interprets
 the request and capability descriptions, selects a route, and returns metadata
-about actual tool/agent calls. Generic subagents are explicitly presented as
+about actual tool/agent calls. Earlier custom hosted-A2A rejection notes in
+historical deployment records do not apply to this Foundry-native A2A demo:
+these target agents expose Foundry-managed A2A endpoints and have been
+successfully invoked by the Harness. A different customer project must still
+validate its MCP domain allowlist, A2A endpoints, tenant, and identity policy.
+Generic subagents are explicitly presented as
 anonymous platform-managed helpers, not separately deployed named agents.
 
 ### Managed Copilot Harness setup
@@ -226,9 +241,10 @@ agent\.venv\Scripts\python.exe scripts\provision_copilot_harness.py
 
 The production-shaped Sweden Central definition is in
 [deployment/copilot-harness-swedencentral/azure.yaml](deployment/copilot-harness-swedencentral/azure.yaml).
-Pin the returned skill versions in `HARNESS_CONTRACT_SKILL_VERSION` and
-`HARNESS_RFP_SKILL_VERSION` before deployment. Provisioning and deployment
-are separate explicit steps; this POC never runs Azure deployment commands.
+Pin the returned versions in all four `HARNESS_*_SKILL_VERSION` variables
+before deployment. Scripted provisioning creates/revisions Skills and the
+Harness definition; infrastructure deployment remains a separate,
+approval-gated `azd` operation.
 
 Then start the browser frontend normally. The root URL opens the Copilot
 Harness page directly and uses server-owned conversation IDs and metadata-only
@@ -301,9 +317,9 @@ access uses that source; approval writes are isolated in the append-only
 agent\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Tests cover managed MCP trigger registration, validation, empty results,
-missing entities, approval behavior, and deterministic demo
-evaluations. See [evaluation.md](evaluation.md),
+Tests cover managed and native MCP registration parity, validation, scoped
+comparison behavior, Harness receipt verification, browser-session ownership,
+retry/session safeguards, and the legacy deterministic demo evaluations. See [evaluation.md](evaluation.md),
 [docs/architecture.md](docs/architecture.md), and [docs/poc-plan.md](docs/poc-plan.md).
 
 ## Azure deployment (approval required)
