@@ -16,7 +16,7 @@ services:
             CONTRACT_ASSURANCE_LOCAL: "0"
             CONTRACT_ASSURANCE_ROLE: orchestrator
             CONTRACT_ASSURANCE_SCOPE: https://ai.azure.com/.default
-            CONTRACT_ASSURANCE_TRACE: ${CONTRACT_ASSURANCE_TRACE}
+            CONTRACT_ASSURANCE_TRACE: "1"
             RFP_ANALYST_URL: ${RFP_ANALYST_URL}
         codeConfiguration:
             dependencyResolution: remote_build
@@ -46,7 +46,7 @@ services:
             CONTRACT_ASSURANCE_LOCAL: "0"
             CONTRACT_ASSURANCE_ROLE: contract
             CONTRACT_ASSURANCE_TENANT_ID: ${CONTRACT_ASSURANCE_TENANT_ID}
-            CONTRACT_ASSURANCE_TRACE: ${CONTRACT_ASSURANCE_TRACE}
+            CONTRACT_ASSURANCE_TRACE: "1"
             MCP_AUDIENCE: ${MCP_AUDIENCE}
             MCP_SERVER_URL: ${MCP_SERVER_URL}
         codeConfiguration:
@@ -79,7 +79,7 @@ services:
             CONTRACT_ASSURANCE_LOCAL: "0"
             CONTRACT_ASSURANCE_ROLE: rfp
             CONTRACT_ASSURANCE_TENANT_ID: ${CONTRACT_ASSURANCE_TENANT_ID}
-            CONTRACT_ASSURANCE_TRACE: ${CONTRACT_ASSURANCE_TRACE}
+            CONTRACT_ASSURANCE_TRACE: "1"
             MCP_AUDIENCE: ${MCP_AUDIENCE}
             MCP_SERVER_URL: ${MCP_SERVER_URL}
         codeConfiguration:

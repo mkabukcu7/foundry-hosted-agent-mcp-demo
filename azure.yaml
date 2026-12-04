@@ -9,6 +9,8 @@ services:
     foundry-project:
         endpoint: ${FOUNDRY_PROJECT_ENDPOINT}
         host: azure.ai.project
+        monitoring:
+            applicationInsightsResourceId: ${AZURE_APPLICATION_INSIGHTS_RESOURCE_ID}
     mcp-server:
         dist: ../.azure/mcp-server
         hooks:

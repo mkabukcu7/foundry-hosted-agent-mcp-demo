@@ -18,7 +18,7 @@ def configure_metadata_export():
     global _processor, _resource
     if os.getenv("CONTRACT_ASSURANCE_APPINSIGHTS") != "1" or _processor is not None:
         return
-    if os.getenv("CONTRACT_ASSURANCE_TRACE") != "1":
+    if os.getenv("CONTRACT_ASSURANCE_TRACE", "1") != "1":
         raise ValueError("Application Insights export requires metadata tracing.")
     connection_string = os.environ["APPLICATIONINSIGHTS_CONNECTION_STRING"]
     if not connection_string:

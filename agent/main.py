@@ -6,7 +6,7 @@ import os
 import httpx
 from agent_framework import Agent, MCPStreamableHTTPTool
 from agent_framework.foundry import FoundryChatClient
-from agent_framework.observability import disable_instrumentation
+from agent_framework.observability import configure_otel_providers
 from agent_framework_foundry_hosting import ResponsesHostServer
 from azure.identity import DefaultAzureCredential
 from dotenv import load_dotenv
@@ -23,7 +23,20 @@ Keep customer-facing answers concise and business focused.
 
 async def main() -> None:
     load_dotenv()
-    disable_instrumentation()
+    exporters = []
+    if connection_string := os.getenv("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+        from azure.monitor.opentelemetry.exporter import AzureMonitorTraceExporter
+
+        exporters.append(AzureMonitorTraceExporter(
+            connection_string=connection_string,
+            credential=DefaultAzureCredential(),
+        ))
+    configure_otel_providers(
+        enable_sensitive_data=False,
+        enable_message_events=False,
+        enable_console_exporters=False,
+        exporters=exporters,
+    )
 
     credential = DefaultAzureCredential()
     token = os.getenv("MCP_AUTH_TOKEN")
