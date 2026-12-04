@@ -81,7 +81,7 @@ def metadata_span(role, session_id, reused=False, incoming=None, artifact_ref=No
         raise
     finally:
         TRACE.reset(token)
-        if os.getenv("CONTRACT_ASSURANCE_TRACE") == "1":
+        if os.getenv("CONTRACT_ASSURANCE_TRACE", "1") == "1":
             event = {
                 "event": "assurance.call", "role": role,
                 "trace_id": current["trace_id"], "span_id": current["span_id"],
